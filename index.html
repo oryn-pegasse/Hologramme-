@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hologramme contrôlé par la main</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #cfefff; font-family: system-ui, sans-serif; overflow: hidden; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #bar { position: fixed; top: 10px; left: 10px; display: flex; gap: 8px; flex-wrap: wrap; z-index: 2; }
+  button { background: #07202b; color: #8fe9ff; border: 1px solid #1f6f86; padding: 8px 12px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  button:hover, button:focus-visible { background: #0c3345; outline: 2px solid #5fe3ff; }
+  button[aria-pressed="true"] { background: #1f6f86; color: #fff; }
+  #cam { position: fixed; right: 10px; bottom: 10px; width: 180px; height: 135px; border: 1px solid #1f6f86; border-radius: 8px; overflow: hidden; z-index: 2; background: #021016; }
+  #cam video, #cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); object-fit: cover; }
+  #msg { position: fixed; left: 10px; bottom: 10px; max-width: 60vw; font-size: 13px; opacity: .8; z-index: 2; }
+  body.clean #bar, body.clean #msg { display: none; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="bar">
+  <button id="bPyr" aria-pressed="true">Pyramide (4 vues)</button>
+  <button id="bOne" aria-pressed="false">Vue simple</button>
+  <button id="bCam" aria-pressed="true">Aperçu caméra</button>
+  <button id="bHide">Masquer l'interface (touche H)</button>
+</div>
+<div id="cam"><video id="video" playsinline muted></video><canvas id="ov" width="320" height="240"></canvas></div>
+<div id="msg">Initialisation…</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<script>
+(() => {
+  const canvas = document.getElementById('scene');
+  const msg = document.getElementById('msg');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setClearColor(0x000000, 1);
+
+  // ---------- Objet 3D (remplace-le par ton propre modèle) ----------
+  const scene = new THREE.Scene();
+  const obj = new THREE.Group();
+  scene.add(obj);
+
+  const cyan = 0x5fe3ff;
+  const shell = new THREE.LineSegments(
+    new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1, 1)),
+    new THREE.LineBasicMaterial({ color: cyan })
+  );
+  const core = new THREE.LineSegments(
+    new THREE.WireframeGeometry(new THREE.TorusKnotGeometry(0.42, 0.12, 80, 10)),
+    new THREE.LineBasicMaterial({ color: 0xff7ad9 })
+  );
+  const pts = new THREE.Points(
+    new THREE.IcosahedronGeometry(1, 2),
+    new THREE.PointsMaterial({ color: 0xffffff, size: 0.03 })
+  );
+  obj.add(shell, core, pts);
+
+  // ---------- Vues ----------
+  let mode = 'pyr';
+  const cams = [0, 1, 2, 3].map(() => new THREE.PerspectiveCamera(40, 1, 0.1, 50));
+  // [angle autour de l'objet, rotation de l'image] : le haut de l'objet pointe vers le centre de l'écran
+  const views = [
+    { a: 0,            roll: 0 },            // bas  : face avant
+    { a: -Math.PI / 2, roll: Math.PI / 2 },  // gauche
+    { a: Math.PI,      roll: Math.PI },      // haut : face arrière
+    { a: Math.PI / 2,  roll: -Math.PI / 2 }  // droite
+  ];
+  function placeCam(cam, v, dist) {
+    cam.position.set(Math.sin(v.a) * dist, 0, Math.cos(v.a) * dist);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(0, 0, 0);
+    cam.rotateZ(v.roll);
+  }
+
+  // ---------- Contrôle par la main ----------
+  const target = { rx: 0, ry: 0, s: 1 };
+  const cur = { rx: 0, ry: 0, s: 1 };
+  let handSeen = 0;
+
+  function onResults(res) {
+    const ov = document.getElementById('ov');
+    const ctx = ov.getContext('2d');
+    ctx.clearRect(0, 0, ov.width, ov.height);
+    const lm = res.multiHandLandmarks && res.multiHandLandmarks[0];
+    if (!lm) return;
+    handSeen = performance.now();
+    ctx.fillStyle = '#5fe3ff';
+    lm.forEach(p => { ctx.beginPath(); ctx.arc(p.x * ov.width, p.y * ov.height, 3, 0, 7); ctx.fill(); });
+    const palm = lm[9];
+    target.ry = (0.5 - palm.x) * Math.PI * 3;      // main à gauche/droite → rotation
+    target.rx = (palm.y - 0.5) * Math.PI * 1.5;    // main en haut/bas → inclinaison
+    const d = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y); // pincement pouce-index
+    target.s = Math.min(2.2, Math.max(0.5, 0.5 + (d - 0.03) * 8)); // doigts écartés → zoom
+  }
+
+  async function startHands() {
+    if (typeof Hands === 'undefined') { msg.textContent = 'MediaPipe non chargé (vérifie ta connexion).'; return; }
+    try {
+      const video = document.getElementById('video');
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+      video.srcObject = stream;
+      await video.play();
+      const hands = new Hands({ locateFile: f => 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + f });
+      hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+      hands.onResults(onResults);
+      msg.textContent = 'Bouge ta main : elle tourne l\'objet. Écarte/rapproche pouce et index pour zoomer.';
+      const loop = async () => {
+        if (video.readyState >= 2) await hands.send({ image: video });
+        requestAnimationFrame(loop);
+      };
+      loop();
+    } catch (e) {
+      msg.textContent = 'Caméra indisponible (' + e.name + '). Ouvre la page via http://localhost ou https, et autorise la caméra. La souris fonctionne en attendant.';
+    }
+  }
+
+  // Secours souris
+  addEventListener('pointermove', e => {
+    if (performance.now() - handSeen < 800) return;
+    target.ry = (0.5 - e.clientX / innerWidth) * Math.PI * 3;
+    target.rx = (e.clientY / innerHeight - 0.5) * Math.PI * 1.5;
+  });
+
+  // ---------- Rendu ----------
+  function resize() {
+    renderer.setSize(innerWidth, innerHeight, false);
+  }
+  addEventListener('resize', resize); resize();
+
+  function frame(t) {
+    const hand = performance.now() - handSeen < 800;
+    if (!hand) target.ry += 0.004;
+    for (const k of ['rx', 'ry', 's']) cur[k] += (target[k] - cur[k]) * 0.15;
+    obj.rotation.set(cur.rx, cur.ry, 0);
+    obj.scale.setScalar(cur.s);
+    core.rotation.y = t * 0.0008;
+
+    const W = innerWidth, H = innerHeight;
+    renderer.setScissorTest(true);
+    renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H); renderer.clear();
+
+    if (mode === 'one') {
+      const c = cams[0];
+      c.aspect = W / H; c.updateProjectionMatrix();
+      placeCam(c, { a: 0, roll: 0 }, 4);
+      renderer.render(scene, c);
+    } else {
+      const s = Math.min(W, H);
+      const size = s * 0.3;             // taille d'une vue
+      const gap = s * 0.04;             // vide au centre (là où se pose la pointe de la pyramide)
+      const cx = W / 2, cy = H / 2;
+      const off = size / 2 + gap;       // distance centre → milieu de chaque vue
+      const centers = [
+        [cx, cy + off],                 // bas
+        [cx - off, cy],                 // gauche
+        [cx, cy - off],                 // haut
+        [cx + off, cy]                  // droite
+      ];
+      views.forEach((v, i) => {
+        const [x, y] = centers[i];
+        const px = Math.round(x - size / 2), py = Math.round(H - (y + size / 2));
+        renderer.setViewport(px, py, size, size);
+        renderer.setScissor(px, py, size, size);
+        const c = cams[i]; c.aspect = 1; c.updateProjectionMatrix();
+        placeCam(c, v, 4);
+        renderer.render(scene, c);
+      });
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- Interface ----------
+  const bPyr = document.getElementById('bPyr'), bOne = document.getElementById('bOne'), bCam = document.getElementById('bCam');
+  function setMode(m) {
+    mode = m;
+    bPyr.setAttribute('aria-pressed', m === 'pyr');
+    bOne.setAttribute('aria-pressed', m === 'one');
+  }
+  bPyr.onclick = () => setMode('pyr');
+  bOne.onclick = () => setMode('one');
+  bCam.onclick = () => {
+    const cam = document.getElementById('cam');
+    const hidden = cam.style.display === 'none';
+    cam.style.display = hidden ? '' : 'none';
+    bCam.setAttribute('aria-pressed', hidden);
+  };
+  document.getElementById('bHide').onclick = () => document.body.classList.add('clean');
+  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h') document.body.classList.toggle('clean'); });
+
+  startHands();
+})();
+</script>
+</body>
+</html>
