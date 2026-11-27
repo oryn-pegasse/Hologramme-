@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>C.O.R.A — Interface holographique</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --c: #5fe3ff; }
+  html, body { margin: 0; height: 100%; background: #020a14; color: var(--c); font-family: 'Orbitron', system-ui, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); filter: saturate(.5) contrast(1.05) brightness(.85); }
+  #tint { position: fixed; inset: 0; pointer-events: none; mix-blend-mode: multiply; background: linear-gradient(180deg, rgba(0,80,170,.6), rgba(0,40,110,.6)); }
+  #grid { position: fixed; inset: 0; pointer-events: none; background-image: linear-gradient(rgba(95,227,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(95,227,255,.07) 1px, transparent 1px); background-size: 40px 40px; }
+  #vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,10,30,.7) 100%); }
+  #gl, #hand { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #hand { pointer-events: none; }
+  .hud { position: fixed; z-index: 5; pointer-events: none; }
+  body.nohud .hud { display: none; }
+  .corner { width: 34px; height: 34px; border: 0 solid var(--c); opacity: .8; }
+  .tl { top: calc(8px + env(safe-area-inset-top, 0px)); left: 8px; border-top-width: 3px; border-left-width: 3px; }
+  .tr { top: calc(8px + env(safe-area-inset-top, 0px)); right: 8px; border-top-width: 3px; border-right-width: 3px; }
+  .bl { bottom: 8px; left: 8px; border-bottom-width: 3px; border-left-width: 3px; }
+  .br { bottom: 8px; right: 8px; border-bottom-width: 3px; border-right-width: 3px; }
+  #title { top: calc(16px + env(safe-area-inset-top, 0px)); left: 18px; }
+  #title b { font-size: 22px; letter-spacing: 2px; text-shadow: 0 0 10px var(--c); }
+  #title small { display: block; font-size: 8px; letter-spacing: 1px; opacity: .85; margin-top: 2px; }
+  #right { top: calc(16px + env(safe-area-inset-top, 0px)); right: 18px; text-align: right; }
+  #clock { font-size: 18px; text-shadow: 0 0 8px var(--c); }
+  #fps { font-size: 10px; opacity: .85; }
+  #radar { width: 84px; height: 84px; margin-top: 6px; }
+  #shapes { top: calc(78px + env(safe-area-inset-top, 0px)); left: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: 150px; }
+  #shapes button { pointer-events: auto; background: rgba(0,35,70,.6); color: var(--c); border: 1px solid rgba(95,227,255,.45); padding: 7px 3px; font: 500 8.5px 'Orbitron', system-ui, sans-serif; cursor: pointer; text-align: center; }
+  #shapes button small { display: block; opacity: .65; font-size: 7.5px; }
+  #shapes button[aria-pressed="true"] { background: rgba(95,227,255,.28); box-shadow: 0 0 8px var(--c) inset; color: #fff; }
+  #bottom { left: 0; right: 0; bottom: 14px; text-align: center; padding: 0 16px; }
+  #status { font-size: 10px; letter-spacing: .5px; text-shadow: 0 0 6px var(--c); }
+  #help { font-size: 7.5px; opacity: .8; margin: 4px auto 0; max-width: 620px; line-height: 1.5; }
+  #bar { bottom: 74px; left: 0; right: 0; display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; padding: 0 10px; }
+  #bar button { pointer-events: auto; background: rgba(0,35,70,.65); color: var(--c); border: 1px solid rgba(95,227,255,.55); padding: 7px 10px; font: 500 9px 'Orbitron', system-ui, sans-serif; cursor: pointer; }
+  #bar button:active { background: rgba(95,227,255,.3); }
+  #msg { top: 50%; left: 0; right: 0; text-align: center; font-size: 12px; padding: 0 24px; text-shadow: 0 0 8px var(--c); }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<div id="tint"></div><div id="grid"></div><div id="vig"></div>
+<canvas id="gl"></canvas>
+<canvas id="hand"></canvas>
+
+<div class="hud corner tl"></div><div class="hud corner tr"></div><div class="hud corner bl"></div><div class="hud corner br"></div>
+<div class="hud" id="title"><b>C.O.R.A</b><small>INTERFACE HOLOGRAPHIQUE // <span id="online">INITIALISATION</span><br>FORMES</small></div>
+<div class="hud" id="right"><div id="clock">--:--:--</div><div id="fps">FPS 0</div><canvas id="radar" width="168" height="168"></canvas></div>
+<div class="hud" id="shapes"></div>
+<div class="hud" id="bar">
+  <button id="bC">COULEUR</button><button id="bX">EFFACER</button><button id="bS">PHOTO</button><button id="bF">PLEIN ÉCRAN</button><button id="bH">HUD</button>
+</div>
+<div class="hud" id="bottom">
+  <div id="status">MAIN 1 : — | MAIN 2 : — | FORMES : 0</div>
+  <div id="help">PINCE : saisir / créer · 2 MAINS PINCÉES : échelle + rotation · PAUME OUVERTE : tourner · ÉCHAP : désélectionner · C couleur · X effacer · S photo · F plein écran · H HUD</div>
+</div>
+<div class="hud" id="msg"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const video = $('video'), gl = $('gl'), hc = $('hand'), hctx = hc.getContext('2d');
+  let W = innerWidth, H = innerHeight;
+
+  // ---------- Three.js (caméra orthographique : 1 unité = 1 pixel) ----------
+  const renderer = new THREE.WebGLRenderer({ canvas: gl, alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setClearColor(0x000000, 0);
+  const scene = new THREE.Scene();
+  const cam = new THREE.OrthographicCamera(0, W, H, 0, -1000, 1000);
+  function resize() {
+    W = innerWidth; H = innerHeight;
+    renderer.setSize(W, H, false);
+    cam.left = 0; cam.right = W; cam.top = H; cam.bottom = 0; cam.updateProjectionMatrix();
+    hc.width = W; hc.height = H;
+  }
+  addEventListener('resize', resize); resize();
+
+  // ---------- Formes ----------
+  const star = () => {
+    const sh = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? .36 : .9, a = Math.PI / 2 + i * Math.PI / 5;
+      i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    sh.closePath(); return new THREE.ShapeGeometry(sh);
+  };
+  const defs = [
+    ['CUBE', '1', () => new THREE.BoxGeometry(1, 1, 1)],
+    ['TÉTRA', '2', () => new THREE.TetrahedronGeometry(.8)],
+    ['OCTA', '3', () => new THREE.OctahedronGeometry(.8)],
+    ['ICOSA', '4', () => new THREE.IcosahedronGeometry(.8)],
+    ['DODÉCA', '5', () => new THREE.DodecahedronGeometry(.8)],
+    ['PYRAMIDE', '6', () => new THREE.ConeGeometry(.8, 1.2, 4)],
+    ['PRISME', '7', () => new THREE.CylinderGeometry(.7, .7, 1.2, 3)],
+    ['CYLINDRE', '8', () => new THREE.CylinderGeometry(.6, .6, 1.2, 20)],
+    ['SPHÈRE', '9', () => new THREE.SphereGeometry(.8, 16, 12)],
+    ['TORE', '0', () => new THREE.TorusGeometry(.6, .22, 12, 28)],
+    ['TRIANGLE', 'q', () => new THREE.CircleGeometry(.8, 3)],
+    ['CARRÉ', 'w', () => new THREE.PlaneGeometry(1.2, 1.2)],
+    ['PENTAGONE', 'e', () => new THREE.CircleGeometry(.8, 5)],
+    ['HEXAGONE', 'r', () => new THREE.CircleGeometry(.8, 6)],
+    ['ÉTOILE', 't', star],
+    ['CERCLE', 'y', () => new THREE.CircleGeometry(.8, 40)]
+  ];
+  const colors = ['#5fe3ff', '#7dff9a', '#ffd24a', '#ff7ad9', '#ff4d6d'];
+  let colIdx = 0, col = colors[0], sel = 0;
+  const shapes = [];
+  let active = null;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  function createShape(type, x, y) {
+    const geo = defs[type][2]();
+    const g = new THREE.Group();
+    const lines = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .07, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+    const dots = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 5, sizeAttenuation: false, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    g.add(lines, fill, dots);
+    g.position.set(x, y, 0); g.scale.setScalar(110);
+    g.rotation.set(.5, .6, 0);
+    g.userData = { type, held: null, off: { x: 0, y: 0 }, lines, fill };
+    scene.add(g); shapes.push(g); active = g;
+    if (shapes.length > 30) removeShape(shapes[0]);
+    return g;
+  }
+  function removeShape(s) {
+    scene.remove(s); shapes.splice(shapes.indexOf(s), 1);
+    s.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    if (active === s) active = shapes[shapes.length - 1] || null;
+  }
+  function setColor(i) {
+    colIdx = i % colors.length; col = colors[colIdx];
+    document.documentElement.style.setProperty('--c', col);
+    shapes.forEach(s => { s.userData.lines.material.color.set(col); s.userData.fill.material.color.set(col); });
+  }
+
+  // ---------- Palette ----------
+  const panel = $('shapes');
+  defs.forEach((d, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = d[0] + '<small>[' + d[1].toUpperCase() + ']</small>';
+    b.setAttribute('aria-pressed', i === 0);
+    b.onclick = () => selectType(i);
+    panel.appendChild(b);
+  });
+  function selectType(i) { sel = i; [...panel.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); }
+
+  // ---------- Saisie / création ----------
+  const toWorld = (sx, sy) => ({ x: sx, y: H - sy });
+  const heldShape = id => shapes.find(s => s.userData.held === id);
+  function pinchStart(id, sx, sy) {
+    const w = toWorld(sx, sy);
+    let hit = null, best = 1e9;
+    shapes.forEach(s => {
+      if (s.userData.held) return;
+      const d = Math.hypot(s.position.x - w.x, s.position.y - w.y);
+      if (d < s.scale.x * .85 && d < best) { best = d; hit = s; }
+    });
+    if (hit) { hit.userData.off = { x: hit.position.x - w.x, y: hit.position.y - w.y }; active = hit; }
+    else { hit = createShape(sel, w.x, w.y); hit.userData.off = { x: 0, y: 0 }; }
+    hit.userData.held = id;
+  }
+  function pinchMove(id, sx, sy) {
+    const s = heldShape(id); if (!s) return;
+    const w = toWorld(sx, sy); s.position.set(w.x + s.userData.off.x, w.y + s.userData.off.y, 0);
+  }
+  function pinchEnd(id) { const s = heldShape(id); if (s) s.userData.held = null; }
+
+  // ---------- Mains (MediaPipe) ----------
+  const CONN = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  function toScreen(p) {
+    const vw = video.videoWidth || 640, vh = video.videoHeight || 480, sc = Math.max(W / vw, H / vh);
+    return { x: W - (p.x * vw * sc + (W - vw * sc) / 2), y: p.y * vh * sc + (H - vh * sc) / 2 };
+  }
+  let hands = [], pinchState = [false, false], prevPalm = [null, null], two = null, fpsCount = 0;
+
+  function onResults(res) {
+    fpsCount++;
+    const hs = res.multiHandLandmarks || [];
+    hands = hs.slice(0, 2).map((lm, i) => {
+      const pts = lm.map(toScreen);
+      const ratio = dist(lm[4], lm[8]) / Math.max(1e-4, dist(lm[0], lm[9]));
+      const pinch = pinchState[i] ? ratio < .42 : ratio < .28;
+      pinchState[i] = pinch;
+      return { pts, pinch, pos: { x: (pts[4].x + pts[8].x) / 2, y: (pts[4].y + pts[8].y) / 2 }, palm: pts[9] };
+    });
+    for (let i = hands.length; i < 2; i++) { pinchState[i] = false; prevPalm[i] = null; pinchEnd('h' + i); }
+
+    if (hands.length >= 2 && hands[0].pinch && hands[1].pinch) {
+      const [a, b] = [hands[0], hands[1]].sort((p, q) => p.pos.x - q.pos.x);
+      const mx = (a.pos.x + b.pos.x) / 2, my = (a.pos.y + b.pos.y) / 2;
+      const d = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y), ang = Math.atan2(-(b.pos.y - a.pos.y), b.pos.x - a.pos.x);
+      if (!two) {
+        const w = toWorld(mx, my);
+        let t = heldShape('h0') || heldShape('h1') || active || createShape(sel, w.x, w.y);
+        pinchEnd('h0'); pinchEnd('h1');
+        two = { t, d0: Math.max(40, d), s0: t.scale.x, a0: ang, r0: t.rotation.z };
+        active = t; t.userData.held = 'two';
+      }
+      const w = toWorld(mx, my);
+      two.t.scale.setScalar(clamp(two.s0 * d / two.d0, 30, 520));
+      two.t.rotation.z = two.r0 + (ang - two.a0);
+      two.t.position.set(w.x, w.y, 0);
+    } else {
+      if (two) { two.t.userData.held = null; two = null; }
+      hands.forEach((h, i) => {
+        const id = 'h' + i;
+        if (h.pinch) {
+          if (!heldShape(id)) pinchStart(id, h.pos.x, h.pos.y); else pinchMove(id, h.pos.x, h.pos.y);
+          prevPalm[i] = null;
+        } else {
+          pinchEnd(id);
+          const pm = prevPalm[i];
+          if (pm && active && !active.userData.held && hands.length === 1) {
+            active.rotation.y += (h.palm.x - pm.x) * .012;
+            active.rotation.x += (h.palm.y - pm.y) * .012;
+          }
+          prevPalm[i] = { x: h.palm.x, y: h.palm.y };
+        }
+      });
+    }
+    drawHands(); updateStatus();
+  }
+
+  function drawHands() {
+    hctx.clearRect(0, 0, W, H);
+    hands.forEach(h => {
+      hctx.strokeStyle = col; hctx.lineWidth = 1.3; hctx.globalAlpha = .85;
+      hctx.beginPath(); CONN.forEach(([a, b]) => { hctx.moveTo(h.pts[a].x, h.pts[a].y); hctx.lineTo(h.pts[b].x, h.pts[b].y); }); hctx.stroke();
+      hctx.fillStyle = '#fff'; h.pts.forEach(p => { hctx.beginPath(); hctx.arc(p.x, p.y, 2.2, 0, 7); hctx.fill(); });
+      hctx.globalAlpha = 1; hctx.lineWidth = h.pinch ? 3 : 1.5; hctx.strokeStyle = h.pinch ? '#ffd24a' : col;
+      hctx.shadowColor = h.pinch ? '#ffd24a' : col; hctx.shadowBlur = h.pinch ? 12 : 0;
+      hctx.beginPath(); hctx.arc(h.pos.x, h.pos.y, h.pinch ? 15 : 10, 0, 7); hctx.stroke(); hctx.shadowBlur = 0;
+    });
+  }
+  const statusEl = $('status');
+  function updateStatus() {
+    const t = i => hands[i] ? (hands[i].pinch ? 'PINCE' : 'OUVERTE') : '—';
+    statusEl.textContent = 'MAIN 1 : ' + t(0) + ' | MAIN 2 : ' + t(1) + ' | FORMES : ' + shapes.length;
+  }
+
+  async function startCamera() {
+    const msg = $('msg');
+    if (typeof Hands === 'undefined') { msg.textContent = 'MediaPipe non chargé (vérifie ta connexion). Mode souris/doigt actif.'; return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } });
+      video.srcObject = stream; await video.play();
+      const hd = new Hands({ locateFile: f => 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + f });
+      hd.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: .6, minTrackingConfidence: .5 });
+      hd.onResults(onResults);
+      $('online').textContent = 'EN LIGNE';
+      msg.textContent = 'Pince pouce + index pour créer une forme.';
+      setTimeout(() => { msg.textContent = ''; }, 5000);
+      const loop = async () => { if (video.readyState >= 2) await hd.send({ image: video }); requestAnimationFrame(loop); };
+      loop();
+    } catch (e) {
+      $('online').textContent = 'CAMÉRA HORS LIGNE';
+      msg.textContent = 'Caméra indisponible (' + e.name + '). Ouvre la page en https et autorise la caméra. Tu peux déjà créer des formes au doigt ou à la souris.';
+    }
+  }
+
+  // ---------- Souris / doigt (secours) ----------
+  gl.addEventListener('pointerdown', e => { gl.setPointerCapture(e.pointerId); pinchStart('m', e.clientX, e.clientY); updateStatus(); });
+  gl.addEventListener('pointermove', e => { pinchMove('m', e.clientX, e.clientY); });
+  gl.addEventListener('pointerup', () => pinchEnd('m'));
+  gl.addEventListener('pointercancel', () => pinchEnd('m'));
+  gl.addEventListener('wheel', e => { if (active) active.scale.setScalar(clamp(active.scale.x * (e.deltaY < 0 ? 1.08 : .92), 30, 520)); e.preventDefault(); }, { passive: false });
+
+  // ---------- Actions ----------
+  function clearAll() { while (shapes.length) removeShape(shapes[0]); active = null; two = null; updateStatus(); }
+  function photo() {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const vw = video.videoWidth || W, vh = video.videoHeight || H, sc = Math.max(W / vw, H / vh);
+    g.fillStyle = '#020a14'; g.fillRect(0, 0, W, H);
+    if (video.videoWidth) { g.save(); g.translate(W, 0); g.scale(-1, 1); g.drawImage(video, (W - vw * sc) / 2, (H - vh * sc) / 2, vw * sc, vh * sc); g.restore(); }
+    g.fillStyle = 'rgba(0,70,150,.4)'; g.fillRect(0, 0, W, H);
+    renderer.render(scene, cam); g.drawImage(gl, 0, 0, W, H); g.drawImage(hc, 0, 0, W, H);
+    g.fillStyle = col; g.font = '700 20px system-ui, sans-serif'; g.fillText('C.O.R.A', 18, 34);
+    c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'cora-' + Date.now() + '.png'; a.click(); });
+  }
+  const fullscreen = () => { const d = document.documentElement; if (document.fullscreenElement) document.exitFullscreen(); else if (d.requestFullscreen) d.requestFullscreen(); };
+  const toggleHud = () => document.body.classList.toggle('nohud');
+  $('bC').onclick = () => setColor(colIdx + 1);
+  $('bX').onclick = clearAll; $('bS').onclick = photo; $('bF').onclick = fullscreen; $('bH').onclick = toggleHud;
+  addEventListener('keydown', e => {
+    const k = e.key.toLowerCase();
+    const idx = defs.findIndex(d => d[1] === k);
+    if (idx >= 0) selectType(idx);
+    else if (k === 'c') setColor(colIdx + 1);
+    else if (k === 'x') clearAll();
+    else if (k === 's') photo();
+    else if (k === 'f') fullscreen();
+    else if (k === 'h') toggleHud();
+    else if (k === 'escape') { active = null; }
+  });
+
+  // ---------- Horloge, FPS, radar, rendu ----------
+  setInterval(() => {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    $('clock').textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    $('fps').textContent = 'FPS ' + fpsCount; fpsCount = 0;
+  }, 1000);
+  const rc = $('radar'), rx = rc.getContext('2d');
+  function radar(now) {
+    const s = 168, c = s / 2;
+    rx.clearRect(0, 0, s, s);
+    rx.strokeStyle = col; rx.fillStyle = col; rx.lineWidth = 2; rx.globalAlpha = .8;
+    [c - 3, c * .6, c * .25].forEach(r => { rx.beginPath(); rx.arc(c, c, r, 0, 7); rx.stroke(); });
+    const a = now * .002; rx.beginPath(); rx.moveTo(c, c); rx.lineTo(c + Math.cos(a) * (c - 3), c + Math.sin(a) * (c - 3)); rx.stroke();
+    hands.forEach(h => { rx.beginPath(); rx.arc(c + (h.palm.x / W - .5) * (s - 20), c + (h.palm.y / H - .5) * (s - 20), 5, 0, 7); rx.fill(); });
+  }
+  function frame(now) {
+    shapes.forEach(s => {
+      const on = s === active;
+      s.userData.lines.material.opacity = on ? 1 : .75;
+      s.userData.fill.material.opacity = on ? .17 : .06;
+      if (!s.userData.held) { s.rotation.y += .004; }
+    });
+    renderer.render(scene, cam);
+    radar(now);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  startCamera();
+})();
+</script>
+</body>
+</html>
