@@ -7,190 +7,516 @@
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #cfefff; font-family: system-ui, sans-serif; overflow: hidden; }
   #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  #bar { position: fixed; top: 10px; left: 10px; display: flex; gap: 8px; flex-wrap: wrap; z-index: 2; }
-  button { background: #07202b; color: #8fe9ff; border: 1px solid #1f6f86; padding: 8px 12px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  #scan { position: fixed; inset: 0; pointer-events: none; z-index: 1; mix-blend-mode: multiply;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,.28) 3px); }
+  body.noscan #scan { display: none; }
+  #bar { position: fixed; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; z-index: 3; }
+  .sep { width: 100%; height: 0; }
+  button { background: #07202b; color: #8fe9ff; border: 1px solid #1f6f86; padding: 6px 9px; border-radius: 8px; font-size: 12.5px; cursor: pointer; }
   button:hover, button:focus-visible { background: #0c3345; outline: 2px solid #5fe3ff; }
   button[aria-pressed="true"] { background: #1f6f86; color: #fff; }
-  #cam { position: fixed; right: 10px; bottom: 10px; width: 180px; height: 135px; border: 1px solid #1f6f86; border-radius: 8px; overflow: hidden; z-index: 2; background: #021016; }
+  #cam { position: fixed; right: 8px; bottom: 8px; width: 140px; height: 105px; border: 1px solid #1f6f86; border-radius: 8px; overflow: hidden; z-index: 3; background: #021016; }
   #cam video, #cam canvas { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); object-fit: cover; }
-  #msg { position: fixed; left: 10px; bottom: 10px; max-width: 60vw; font-size: 13px; opacity: .8; z-index: 2; }
-  body.clean #bar, body.clean #msg { display: none; }
+  #geste { position: fixed; left: 10px; bottom: 104px; font-size: 14px; color: #8fe9ff; z-index: 3; }
+  #msg { position: fixed; left: 10px; bottom: 128px; max-width: 60vw; font-size: 12px; opacity: .75; z-index: 3; }
+  #help { position: fixed; left: 8px; right: 8px; top: 120px; max-width: 420px; background: rgba(4,22,30,.94); border: 1px solid #1f6f86; border-radius: 10px; padding: 12px 14px; z-index: 4; font-size: 14px; line-height: 1.5; display: none; }
+  #help.open { display: block; }
+  #help p { margin: 4px 0; }
+  #chat { position: fixed; left: 8px; right: 156px; bottom: 8px; display: flex; gap: 6px; z-index: 3; }
+  #chat input { flex: 1; min-width: 0; background: #06161d; color: #cfefff; border: 1px solid #1f6f86; border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+  #bulle { position: fixed; left: 8px; right: 156px; bottom: 52px; z-index: 3; background: rgba(4,22,30,.88); border: 1px solid #1f6f86; border-radius: 10px; padding: 8px 10px; font-size: 14px; line-height: 1.35; display: none; }
+  body.clean #bar, body.clean #msg, body.clean #geste, body.clean #help, body.clean #chat, body.clean #bulle { display: none; }
 </style>
 </head>
 <body>
 <canvas id="scene"></canvas>
+<div id="scan"></div>
+
 <div id="bar">
-  <button id="bPyr" aria-pressed="true">Pyramide (4 vues)</button>
+  <button data-obj="robot" aria-pressed="true">Robot</button>
+  <button data-obj="crystal" aria-pressed="false">Cristal</button>
+  <button data-obj="codrix" aria-pressed="false">CODRIX</button>
+  <button data-obj="globe" aria-pressed="false">Globe</button>
+  <button id="bText" data-obj="text" aria-pressed="false">Mon texte</button>
+  <button id="bLogo" data-obj="logo" aria-pressed="false">Mon logo</button>
+  <span class="sep"></span>
+  <button id="bPyr" aria-pressed="true">Pyramide</button>
   <button id="bOne" aria-pressed="false">Vue simple</button>
-  <button id="bCam" aria-pressed="true">Aperçu caméra</button>
-  <button id="bHide">Masquer l'interface (touche H)</button>
+  <button id="bColor">Couleur</button>
+  <button id="bScan" aria-pressed="true">Scanlines</button>
+  <button id="bVoix" aria-pressed="true">Voix</button>
+  <button id="bCam" aria-pressed="true">Caméra</button>
+  <button id="bHelp" aria-pressed="false">Gestes</button>
+  <button id="bHide">Masquer (H)</button>
 </div>
+
+<div id="help">
+  <p><b>🖐 Main ouverte</b> : l'objet suit ta main. Pouce et index écartés/rapprochés = zoom.</p>
+  <p><b>✊ Poing</b> : l'objet reste figé.</p>
+  <p><b>✌ Deux doigts</b> (index + majeur), garde 0,5 s : objet suivant.</p>
+  <p><b>🙌 Deux mains</b> : l'écart entre les mains = zoom, l'inclinaison = rotation.</p>
+  <p><b>☝ Index seul</b> (robot) : il marche. <b>🎤 ou champ texte</b> : parle-lui. Essaie « danse », « salue-moi », « avance », « saute », « tourne », « raconte une blague », « qui es-tu ? ».</p>
+  <p>Touche <b>N</b> : objet suivant. <b>H</b> : masquer l'interface.</p>
+</div>
+
 <div id="cam"><video id="video" playsinline muted></video><canvas id="ov" width="320" height="240"></canvas></div>
+<div id="bulle"></div>
+<div id="geste"></div>
 <div id="msg">Initialisation…</div>
+<div id="chat"><input id="txt" type="text" placeholder="Parle au robot…" autocomplete="off" enterkeyhint="send"><button id="bMic" aria-pressed="false" aria-label="Micro">🎤</button><button id="bSend">OK</button></div>
+<input type="file" id="file" accept="image/*" hidden>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
 <script>
 (() => {
-  const canvas = document.getElementById('scene');
-  const msg = document.getElementById('msg');
+  const $ = id => document.getElementById(id);
+  const canvas = $('scene'), msg = $('msg'), gesteEl = $('geste');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setClearColor(0x000000, 1);
 
-  // ---------- Objet 3D (remplace-le par ton propre modèle) ----------
   const scene = new THREE.Scene();
   const obj = new THREE.Group();
-  scene.add(obj);
+  obj.rotation.order = 'ZXY';
+  const deco = new THREE.Group();
+  scene.add(deco, obj);
 
-  const cyan = 0x5fe3ff;
-  const shell = new THREE.LineSegments(
-    new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(1, 1)),
-    new THREE.LineBasicMaterial({ color: cyan })
-  );
-  const core = new THREE.LineSegments(
-    new THREE.WireframeGeometry(new THREE.TorusKnotGeometry(0.42, 0.12, 80, 10)),
-    new THREE.LineBasicMaterial({ color: 0xff7ad9 })
-  );
-  const pts = new THREE.Points(
-    new THREE.IcosahedronGeometry(1, 2),
-    new THREE.PointsMaterial({ color: 0xffffff, size: 0.03 })
-  );
-  obj.add(shell, core, pts);
+  // ---------- Couleurs ----------
+  const palettes = [[0x5fe3ff, 0xff7ad9], [0x7dff9a, 0xffe066], [0xff9a5f, 0xff5fd0], [0xb28dff, 0x5fe3ff]];
+  let pal = 0;
+  const C1 = () => palettes[pal][0], C2 = () => palettes[pal][1];
+
+  // ---------- Matériaux et aides ----------
+  const lineMat = (color, op = 1) => {
+    const m = new THREE.LineBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false });
+    m.userData.base = op; return m;
+  };
+  const pointMat = (color, size, op = 1, vc = false) => {
+    const m = new THREE.PointsMaterial({ color, size, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, vertexColors: vc });
+    m.userData.base = op; return m;
+  };
+  const wire = (geo, color, op = 1) => new THREE.LineSegments(new THREE.WireframeGeometry(geo), lineMat(color, op));
+  const edges = (geo, color, op = 1) => new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat(color, op));
+  const circle = (r, n = 64) => {
+    const p = [];
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r)); }
+    return new THREE.BufferGeometry().setFromPoints(p);
+  };
+  function clear(g) {
+    while (g.children.length) {
+      const c = g.children[0]; g.remove(c);
+      c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    }
+  }
+
+  // ---------- Décor : lueur, particules, socle, balayage ----------
+  const glowTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  })();
+  let sweep, particles;
+  function buildDeco() {
+    clear(deco);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: C1(), transparent: true, opacity: .32, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glow.scale.set(3.8, 3.8, 1); deco.add(glow);
+
+    const n = 420, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const r = 1.3 + Math.random() * 1.1, a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1);
+      pos[i * 3] = r * Math.sin(b) * Math.cos(a); pos[i * 3 + 1] = r * Math.cos(b); pos[i * 3 + 2] = r * Math.sin(b) * Math.sin(a);
+    }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    particles = new THREE.Points(pg, pointMat(C1(), .022, .55)); deco.add(particles);
+
+    const base = new THREE.Group(); base.position.y = -1.45;
+    [.9, 1.4, 1.9].forEach(r => base.add(new THREE.LineLoop(circle(r), lineMat(C1(), .5))));
+    const rad = [];
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; rad.push(new THREE.Vector3(Math.cos(a) * .9, 0, Math.sin(a) * .9), new THREE.Vector3(Math.cos(a) * 1.9, 0, Math.sin(a) * 1.9)); }
+    base.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(rad), lineMat(C1(), .35)));
+    deco.add(base);
+
+    sweep = new THREE.LineLoop(circle(1.25), lineMat(0xffffff, .8)); deco.add(sweep);
+  }
+
+  // ---------- Objets ----------
+  function textCloud(txt) {
+    const W = 640, H = 200, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    let fs = 150; g.font = `800 ${fs}px system-ui, Arial, sans-serif`;
+    const w = g.measureText(txt).width;
+    fs = Math.max(40, Math.min(150, fs * (W - 40) / w));
+    g.font = `800 ${fs}px system-ui, Arial, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(txt, W / 2, H / 2);
+    const d = g.getImageData(0, 0, W, H).data, pos = [], s = 3.2 / W;
+    for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) {
+      if (d[(y * W + x) * 4 + 3] > 128) for (let k = -1; k <= 1; k++)
+        pos.push((x - W / 2) * s, -(y - H / 2) * s, k * .06 + (Math.random() - .5) * .02);
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const grp = new THREE.Group(); grp.add(new THREE.Points(geo, pointMat(C1(), .024, .95)));
+    return grp;
+  }
+  let logoImg = null, customText = 'CODRIX';
+  function imageCloud(img) {
+    const max = 150, sc = Math.min(1, max / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * sc)), h = Math.max(1, Math.round(img.height * sc));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, pos = [], col = [], s = 3 / Math.max(w, h);
+    const bg = [d[0], d[1], d[2], d[3]];
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+      const i = (y * w + x) * 4;
+      if (d[i + 3] < 60) continue;
+      if (bg[3] > 200 && Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) < 70) continue;
+      for (let k = -1; k <= 1; k++) {
+        pos.push((x - w / 2) * s, -(y - h / 2) * s, k * .05);
+        col.push(Math.max(.3, d[i] / 255), Math.max(.3, d[i + 1] / 255), Math.max(.3, d[i + 2] / 255));
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const grp = new THREE.Group(); grp.add(new THREE.Points(geo, pointMat(0xffffff, .03, .95, true)));
+    return grp;
+  }
+  const makers = {
+    crystal() {
+      const g = new THREE.Group();
+      g.add(wire(new THREE.IcosahedronGeometry(1, 1), C1(), .9));
+      const knot = wire(new THREE.TorusKnotGeometry(.42, .12, 80, 10), C2(), .9); knot.userData.spin = 1; g.add(knot);
+      g.add(new THREE.Points(new THREE.IcosahedronGeometry(1, 2), pointMat(0xffffff, .03, .9)));
+      return g;
+    },
+    codrix() { return textCloud('CODRIX'); },
+    text() { return textCloud(customText); },
+    logo() { return imageCloud(logoImg); },
+    globe() {
+      const g = new THREE.Group();
+      g.add(wire(new THREE.SphereGeometry(1, 24, 16), C1(), .55));
+      g.add(new THREE.Points(new THREE.SphereGeometry(1, 48, 32), pointMat(0xffffff, .018, .6)));
+      const pivot = new THREE.Group(); pivot.rotation.z = .4; pivot.userData.spin = 1.6;
+      pivot.add(new THREE.LineLoop(circle(1.35), lineMat(C2(), .9)));
+      const sg = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(1.35, 0, 0)]);
+      pivot.add(new THREE.Points(sg, pointMat(C2(), .16, 1)));
+      g.add(pivot);
+      return g;
+    },
+    robot() {
+      const g = new THREE.Group(), root = new THREE.Group(); g.scale.setScalar(.8); g.add(root);
+      const mk = (parent, w, h, d, x, y, z, c, op = 1) => { const m = edges(new THREE.BoxGeometry(w, h, d), c, op); m.position.set(x, y, z); parent.add(m); return m; };
+      const head = new THREE.Group(); head.position.set(0, .55, 0); root.add(head);
+      mk(head, 1, .8, .8, 0, 0, 0, C1());
+      const eyeL = mk(head, .2, .13, .05, -.22, .07, .41, C2()), eyeR = mk(head, .2, .13, .05, .22, .07, .41, C2());
+      const mouth = mk(head, .45, .05, .05, 0, -.17, .41, C2());
+      mk(head, .08, .35, .08, 0, .57, 0, C1());
+      head.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, .82, 0)]), pointMat(C2(), .14, 1)));
+      mk(root, 1.1, 1, .7, 0, -.45, 0, C1(), .9);
+      root.add(Object.assign(new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -.3, .37)]), pointMat(C2(), .16, 1))));
+      const armR = new THREE.Group(); armR.position.set(.8, 0, 0); mk(armR, .3, .9, .3, 0, -.4, 0, C1()); root.add(armR);
+      const armL = new THREE.Group(); armL.position.set(-.8, 0, 0); mk(armL, .3, .9, .3, 0, -.4, 0, C1()); root.add(armL);
+      const legL = new THREE.Group(); legL.position.set(-.3, -.95, 0); mk(legL, .35, .45, .35, 0, -.22, 0, C1()); root.add(legL);
+      const legR = new THREE.Group(); legR.position.set(.3, -.95, 0); mk(legR, .35, .45, .35, 0, -.22, 0, C1()); root.add(legR);
+      g.userData.rig = { root, head, eyes: [eyeL, eyeR], mouth, armL, armR, legL, legR };
+      return g;
+    }
+  };
+  let current = 'crystal', appear = 0;
+  const order = ['robot', 'crystal', 'codrix', 'globe'];
+  function build(name) {
+    if (name === 'logo' && !logoImg) return;
+    clear(obj); obj.add(makers[name]()); current = name; appear = 0;
+    if (name === 'robot' && !greeted) { greeted = true; setBulle('🤖 Bonjour ! Parle-moi ou écris-moi. Essaie : « danse », « salue-moi », « raconte une blague ».'); }
+    document.querySelectorAll('[data-obj]').forEach(b => b.setAttribute('aria-pressed', b.dataset.obj === name));
+  }
+  function nextObj() { build(order[(order.indexOf(current) + 1) % order.length]); }
+
+  // ---------- Robot : animations, cerveau, voix ----------
+  const bulle = $('bulle'), txt = $('txt');
+  let greeted = false, walkUntil = 0, speakingUntil = 0, emoUntil = 0, voixOn = true;
+  let anim = { name: 'idle', t0: 0, dur: 0 };
+  const play = (name, dur = 2) => { anim = { name, t0: performance.now(), dur: dur * 1000 }; };
+  const rig = () => { const c = obj.children[0]; return c && c.userData.rig; };
+  const EMO = { happy: 0x7dff9a, sad: 0x5f8bff, angry: 0xff4d4d, wow: 0xffe066 };
+  function setEmo(k) { const r = rig(); if (!r) return; r.eyes.forEach(e => e.material.color.set(EMO[k])); emoUntil = performance.now() + 4000; }
+  function setBulle(t) { bulle.textContent = t; bulle.style.display = 'block'; }
+
+  function updateRig(now) {
+    const r = rig(); if (!r) return;
+    let name = anim.name;
+    if (name !== 'idle' && now - anim.t0 > anim.dur) name = anim.name = 'idle';
+    if (now < walkUntil) name = 'walk';
+    const t = (now - anim.t0) / 1000;
+    r.armR.rotation.set(0, 0, .15); r.armL.rotation.set(0, 0, -.15);
+    r.legL.rotation.set(0, 0, 0); r.legR.rotation.set(0, 0, 0);
+    r.head.rotation.set(0, 0, Math.sin(now * .0013) * .04);
+    r.root.position.y = Math.sin(now * .002) * .03; r.root.rotation.y = 0;
+    switch (name) {
+      case 'wave':
+        r.armR.rotation.z = 2.5 + Math.sin(t * 11) * .35; r.head.rotation.z = .12; break;
+      case 'dance': {
+        const w = Math.sin(t * 6);
+        r.root.position.y = Math.abs(w) * .15; r.root.rotation.y = Math.sin(t * 3) * .6;
+        r.armR.rotation.z = 1.4 + w * .8; r.armL.rotation.z = -(1.4 - w * .8);
+        r.head.rotation.z = w * .2; r.legL.rotation.x = w * .5; r.legR.rotation.x = -w * .5; break; }
+      case 'walk': {
+        const s = Math.sin(now * .012);
+        r.legL.rotation.x = s * .7; r.legR.rotation.x = -s * .7;
+        r.armL.rotation.x = -s * .5; r.armR.rotation.x = s * .5; r.root.position.y = Math.abs(s) * .06; break; }
+      case 'jump':
+        r.root.position.y = Math.sin(Math.min(1, t / .9) * Math.PI) * .6;
+        r.armR.rotation.z = 2.2; r.armL.rotation.z = -2.2; break;
+      case 'spin':
+        r.root.rotation.y = Math.min(1, t / 1.5) * Math.PI * 2; break;
+      case 'nod': r.head.rotation.x = Math.sin(t * 10) * .3; break;
+      case 'shake': r.head.rotation.y = Math.sin(t * 10) * .4; break;
+    }
+    r.mouth.scale.y = now < speakingUntil ? .4 + Math.abs(Math.sin(now * .03)) * 1.8 : 1;
+    const bl = (now % 4200) < 130 ? .12 : 1; r.eyes.forEach(e => { e.scale.y = bl; });
+    if (now > emoUntil) r.eyes.forEach(e => e.material.color.set(C2()));
+  }
+
+  const jokes = [
+    'Pourquoi les robots n’ont jamais peur ? Parce qu’ils ont des nerfs d’acier.',
+    'Quel est le comble pour un robot ? Avoir un bug dans la tête.',
+    'Pourquoi le développeur est-il toujours fatigué ? Parce qu’il passe sa vie à courir après les bugs.'
+  ];
+  function think(raw) {
+    const s = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const has = re => re.test(s);
+    if (has(/\b(danse|danser|dance)\b/)) return { say: 'C’est parti ! Regarde mes mouvements !', anim: 'dance', dur: 4, emo: 'happy' };
+    if (has(/\bsalue\b|dis bonjour|fais coucou/)) return { say: 'Bonjour à tous !', anim: 'wave', dur: 2.5, emo: 'happy' };
+    if (has(/\b(marche|avance|promene|balade)\b/)) return { say: 'Je me mets en marche !', walk: 4 };
+    if (has(/\b(stop|arrete|arretes|stoppe|calme)\b/)) return { say: 'D’accord, je m’arrête.', stop: true };
+    if (has(/\b(saute|sauter|bondis)\b/)) return { say: 'Hop !', anim: 'jump', dur: .9, emo: 'wow' };
+    if (has(/\b(tourne|pivote)\b/)) return { say: 'Je fais un tour complet !', anim: 'spin', dur: 1.6 };
+    if (has(/dis oui|hoche/)) return { say: 'Oui !', anim: 'nod', dur: 1.5 };
+    if (has(/dis non/)) return { say: 'Non, non et non.', anim: 'shake', dur: 1.5 };
+    if (has(/\b(triste|pleure)\b/)) return { say: 'Snif… mes circuits sont tout tristes.', emo: 'sad' };
+    if (has(/\b(content|heureux|joyeux|sourire)\b/)) return { say: 'Je suis super content !', emo: 'happy', anim: 'wave', dur: 1.5 };
+    if (has(/\b(colere|fache|enerve)\b/)) return { say: 'Grrr ! Je suis en colère !', emo: 'angry', anim: 'shake', dur: 1.5 };
+    if (has(/au revoir|a bientot|\bbye\b|ciao/)) return { say: 'À bientôt !', anim: 'wave', dur: 2.5 };
+    if (has(/\b(salut|bonjour|bonsoir|coucou|hello|hey)\b/)) return { say: 'Bonjour ! Je suis Codrix-Bot, un robot holographique. Que veux-tu faire ?', anim: 'wave', dur: 2.5, emo: 'happy' };
+    if (has(/ton nom|t.?appelles|qui es.?tu|tu es qui/)) return { say: 'Je m’appelle Codrix-Bot. Je suis un robot qui vit dans un hologramme.' };
+    if (has(/ca va|comment vas|comment allez/)) return { say: 'Je vais très bien, merci ! Mes circuits sont chargés à cent pour cent.', emo: 'happy' };
+    if (has(/blague|drole|rire/)) return { say: jokes[Math.floor(Math.random() * jokes.length)], emo: 'happy' };
+    if (has(/heure/)) { const d = new Date(); return { say: 'Il est ' + d.getHours() + ' heures ' + d.getMinutes() + '.' }; }
+    if (has(/merci/)) return { say: 'Avec plaisir !', emo: 'happy' };
+    if (has(/codrix|club/)) return { say: 'CODRIX est un club de robotique et de développement web. On y apprend en construisant des projets.' };
+    if (has(/hologramme/)) return { say: 'Un hologramme est une image de lumière qui semble flotter dans l’air. Je vis dedans !' };
+    if (has(/robot/)) return { say: 'La robotique, c’est construire des machines qui perçoivent, décident et agissent.' };
+    if (has(/aide|que sais.?tu|peux.?tu|commande/)) return { say: 'Je sais danser, saluer, marcher, sauter, tourner, raconter des blagues et discuter un peu. Essaie !' };
+    return { say: 'Je n’ai pas bien compris. Essaie : danse, salue-moi, avance, saute, raconte une blague, ou demande-moi qui je suis.', anim: 'shake', dur: 1.2 };
+  }
+  function speak(text) {
+    speakingUntil = performance.now() + Math.max(1200, text.length * 65);
+    if (!voixOn || !('speechSynthesis' in window)) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; u.pitch = 1.3; u.rate = 1.02;
+      const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('fr')); if (v) u.voice = v;
+      u.onstart = () => { speakingUntil = performance.now() + text.length * 70 + 500; };
+      u.onend = () => { speakingUntil = 0; };
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function handleInput(raw) {
+    const t = (raw || '').trim(); if (!t) return;
+    if (current !== 'robot') build('robot');
+    const r = think(t);
+    if (r.stop) { walkUntil = 0; play('idle', 0); }
+    if (r.walk) walkUntil = performance.now() + r.walk * 1000;
+    if (r.anim) play(r.anim, r.dur || 2);
+    if (r.emo) setEmo(r.emo);
+    setBulle('🤖 ' + r.say); speak(r.say);
+  }
 
   // ---------- Vues ----------
   let mode = 'pyr';
   const cams = [0, 1, 2, 3].map(() => new THREE.PerspectiveCamera(40, 1, 0.1, 50));
-  // [angle autour de l'objet, rotation de l'image] : le haut de l'objet pointe vers le centre de l'écran
   const views = [
-    { a: 0,            roll: 0 },            // bas  : face avant
-    { a: -Math.PI / 2, roll: Math.PI / 2 },  // gauche
-    { a: Math.PI,      roll: Math.PI },      // haut : face arrière
-    { a: Math.PI / 2,  roll: -Math.PI / 2 }  // droite
+    { a: 0, roll: 0 },
+    { a: -Math.PI / 2, roll: Math.PI / 2 },
+    { a: Math.PI, roll: Math.PI },
+    { a: Math.PI / 2, roll: -Math.PI / 2 }
   ];
-  function placeCam(cam, v, dist) {
-    cam.position.set(Math.sin(v.a) * dist, 0, Math.cos(v.a) * dist);
-    cam.up.set(0, 1, 0);
-    cam.lookAt(0, 0, 0);
-    cam.rotateZ(v.roll);
+  const DIST = 4.6;
+  function placeCam(cam, v) {
+    cam.position.set(Math.sin(v.a) * DIST, 0, Math.cos(v.a) * DIST);
+    cam.up.set(0, 1, 0); cam.lookAt(0, 0, 0); cam.rotateZ(v.roll);
   }
 
   // ---------- Contrôle par la main ----------
-  const target = { rx: 0, ry: 0, s: 1 };
-  const cur = { rx: 0, ry: 0, s: 1 };
-  let handSeen = 0;
+  const target = { rx: 0, ry: 0, rz: 0, s: 1 }, cur = { rx: 0, ry: 0, rz: 0, s: 1 };
+  let handSeen = 0, frozen = false, vStart = 0, cooldown = 0, lastGeste = '';
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const extended = (lm, tip, pip) => dist(lm[0], lm[tip]) > dist(lm[0], lm[pip]) * 1.08;
+  function setGeste(t) { if (t !== lastGeste) { gesteEl.textContent = t; lastGeste = t; } }
 
   function onResults(res) {
-    const ov = document.getElementById('ov');
-    const ctx = ov.getContext('2d');
+    const ov = $('ov'), ctx = ov.getContext('2d');
     ctx.clearRect(0, 0, ov.width, ov.height);
-    const lm = res.multiHandLandmarks && res.multiHandLandmarks[0];
-    if (!lm) return;
-    handSeen = performance.now();
+    const hs = res.multiHandLandmarks || [];
     ctx.fillStyle = '#5fe3ff';
-    lm.forEach(p => { ctx.beginPath(); ctx.arc(p.x * ov.width, p.y * ov.height, 3, 0, 7); ctx.fill(); });
+    hs.forEach(lm => lm.forEach(p => { ctx.beginPath(); ctx.arc(p.x * ov.width, p.y * ov.height, 3, 0, 7); ctx.fill(); }));
+    const now = performance.now();
+    if (!hs.length) { vStart = 0; setGeste('Aucune main détectée'); return; }
+    handSeen = now;
+
+    if (hs.length >= 2) {
+      const [a, b] = [hs[0], hs[1]].sort((p, q) => q[9].x - p[9].x); // a = main à gauche à l'écran
+      const dx = a[9].x - b[9].x, dy = b[9].y - a[9].y;
+      target.rz = -Math.atan2(dy, dx);
+      target.s = clamp(Math.hypot(dx, dy) * 3, .5, 1.8);
+      frozen = false; vStart = 0;
+      setGeste('🙌 Deux mains : zoom + rotation');
+      return;
+    }
+    const lm = hs[0];
+    const fing = [extended(lm, 8, 6), extended(lm, 12, 10), extended(lm, 16, 14), extended(lm, 20, 18)];
+    const n = fing.filter(Boolean).length;
+    if (n === 0) { frozen = true; vStart = 0; setGeste('✊ Poing : objet figé'); return; }
+    frozen = false;
+    if (fing[0] && fing[1] && !fing[2] && !fing[3]) {
+      if (!vStart) vStart = now;
+      setGeste('✌ Objet suivant…');
+      if (now - vStart > 500 && now > cooldown) { nextObj(); cooldown = now + 1300; vStart = 0; }
+      return;
+    }
+    if (fing[0] && !fing[1] && !fing[2] && !fing[3] && current === 'robot') {
+      vStart = 0; walkUntil = now + 450; setGeste('☝ Le robot marche'); return;
+    }
+    vStart = 0; target.rz = 0;
     const palm = lm[9];
-    target.ry = (0.5 - palm.x) * Math.PI * 3;      // main à gauche/droite → rotation
-    target.rx = (palm.y - 0.5) * Math.PI * 1.5;    // main en haut/bas → inclinaison
-    const d = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y); // pincement pouce-index
-    target.s = Math.min(2.2, Math.max(0.5, 0.5 + (d - 0.03) * 8)); // doigts écartés → zoom
+    target.ry = (0.5 - palm.x) * Math.PI * 3;
+    target.rx = (palm.y - 0.5) * Math.PI * 1.5;
+    target.s = clamp(0.5 + (dist(lm[4], lm[8]) - 0.03) * 8, .5, 1.8);
+    setGeste('🖐 Rotation + zoom (pouce / index)');
   }
 
   async function startHands() {
     if (typeof Hands === 'undefined') { msg.textContent = 'MediaPipe non chargé (vérifie ta connexion).'; return; }
     try {
-      const video = document.getElementById('video');
+      const video = $('video');
       const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
-      video.srcObject = stream;
-      await video.play();
+      video.srcObject = stream; await video.play();
       const hands = new Hands({ locateFile: f => 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/' + f });
-      hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+      hands.setOptions({ maxNumHands: 2, modelComplexity: 0, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
       hands.onResults(onResults);
-      msg.textContent = 'Bouge ta main : elle tourne l\'objet. Écarte/rapproche pouce et index pour zoomer.';
-      const loop = async () => {
-        if (video.readyState >= 2) await hands.send({ image: video });
-        requestAnimationFrame(loop);
-      };
+      msg.textContent = 'Appuie sur « Gestes » pour voir les commandes.';
+      const loop = async () => { if (video.readyState >= 2) await hands.send({ image: video }); requestAnimationFrame(loop); };
       loop();
     } catch (e) {
-      msg.textContent = 'Caméra indisponible (' + e.name + '). Ouvre la page via http://localhost ou https, et autorise la caméra. La souris fonctionne en attendant.';
+      msg.textContent = 'Caméra indisponible (' + e.name + '). Ouvre la page en https ou localhost et autorise la caméra. La souris fonctionne en attendant.';
     }
   }
-
-  // Secours souris
   addEventListener('pointermove', e => {
     if (performance.now() - handSeen < 800) return;
+    if (e.target.closest && e.target.closest('#bar, #help, #chat')) return;
     target.ry = (0.5 - e.clientX / innerWidth) * Math.PI * 3;
     target.rx = (e.clientY / innerHeight - 0.5) * Math.PI * 1.5;
   });
 
   // ---------- Rendu ----------
-  function resize() {
-    renderer.setSize(innerWidth, innerHeight, false);
-  }
+  const resize = () => renderer.setSize(innerWidth, innerHeight, false);
   addEventListener('resize', resize); resize();
 
-  function frame(t) {
-    const hand = performance.now() - handSeen < 800;
-    if (!hand) target.ry += 0.004;
-    for (const k of ['rx', 'ry', 's']) cur[k] += (target[k] - cur[k]) * 0.15;
-    obj.rotation.set(cur.rx, cur.ry, 0);
-    obj.scale.setScalar(cur.s);
-    core.rotation.y = t * 0.0008;
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    const hand = now - handSeen < 800;
+    if (!hand) frozen = false;
+    if (!hand && !frozen) target.ry += dt * .3;
+    for (const k of ['rx', 'ry', 'rz', 's']) cur[k] += (target[k] - cur[k]) * .15;
+    appear = Math.min(1, appear + dt * 2.2);
+    const ease = 1 - Math.pow(1 - appear, 3);
+    obj.rotation.set(cur.rx, cur.ry, cur.rz);
+    obj.scale.setScalar(Math.max(.001, cur.s * ease));
+
+    const fl = .88 + .12 * Math.sin(now * .03) + (Math.random() < .015 ? -.35 : 0);
+    obj.traverse(o => {
+      if (o.userData.spin) o.rotation.y += dt * o.userData.spin;
+      const m = o.material; if (m && m.userData.base !== undefined) m.opacity = m.userData.base * fl;
+    });
+    updateRig(now);
+    if (sweep) sweep.position.y = Math.sin(now * .0012) * 1.3;
+    if (particles) particles.rotation.y = now * .00005;
 
     const W = innerWidth, H = innerHeight;
     renderer.setScissorTest(true);
     renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H); renderer.clear();
-
     if (mode === 'one') {
-      const c = cams[0];
-      c.aspect = W / H; c.updateProjectionMatrix();
-      placeCam(c, { a: 0, roll: 0 }, 4);
-      renderer.render(scene, c);
+      const c = cams[0]; c.aspect = W / H; c.updateProjectionMatrix();
+      placeCam(c, { a: 0, roll: 0 }); renderer.render(scene, c);
     } else {
-      const s = Math.min(W, H);
-      const size = s * 0.3;             // taille d'une vue
-      const gap = s * 0.04;             // vide au centre (là où se pose la pointe de la pyramide)
-      const cx = W / 2, cy = H / 2;
-      const off = size / 2 + gap;       // distance centre → milieu de chaque vue
-      const centers = [
-        [cx, cy + off],                 // bas
-        [cx - off, cy],                 // gauche
-        [cx, cy - off],                 // haut
-        [cx + off, cy]                  // droite
-      ];
+      const s = Math.min(W, H), size = s * .3, gap = s * .04, cx = W / 2, cy = H / 2, off = size / 2 + gap;
+      const centers = [[cx, cy + off], [cx - off, cy], [cx, cy - off], [cx + off, cy]];
       views.forEach((v, i) => {
         const [x, y] = centers[i];
         const px = Math.round(x - size / 2), py = Math.round(H - (y + size / 2));
-        renderer.setViewport(px, py, size, size);
-        renderer.setScissor(px, py, size, size);
+        renderer.setViewport(px, py, size, size); renderer.setScissor(px, py, size, size);
         const c = cams[i]; c.aspect = 1; c.updateProjectionMatrix();
-        placeCam(c, v, 4);
-        renderer.render(scene, c);
+        placeCam(c, v); renderer.render(scene, c);
       });
     }
     requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
 
   // ---------- Interface ----------
-  const bPyr = document.getElementById('bPyr'), bOne = document.getElementById('bOne'), bCam = document.getElementById('bCam');
-  function setMode(m) {
-    mode = m;
-    bPyr.setAttribute('aria-pressed', m === 'pyr');
-    bOne.setAttribute('aria-pressed', m === 'one');
-  }
-  bPyr.onclick = () => setMode('pyr');
-  bOne.onclick = () => setMode('one');
-  bCam.onclick = () => {
-    const cam = document.getElementById('cam');
-    const hidden = cam.style.display === 'none';
-    cam.style.display = hidden ? '' : 'none';
-    bCam.setAttribute('aria-pressed', hidden);
+  const bPyr = $('bPyr'), bOne = $('bOne'), bCam = $('bCam'), bScan = $('bScan'), bHelp = $('bHelp');
+  const setMode = m => { mode = m; bPyr.setAttribute('aria-pressed', m === 'pyr'); bOne.setAttribute('aria-pressed', m === 'one'); };
+  bPyr.onclick = () => setMode('pyr'); bOne.onclick = () => setMode('one');
+  bCam.onclick = () => { const c = $('cam'), h = c.style.display === 'none'; c.style.display = h ? '' : 'none'; bCam.setAttribute('aria-pressed', h); };
+  bScan.onclick = () => { const off = document.body.classList.toggle('noscan'); bScan.setAttribute('aria-pressed', !off); };
+  bHelp.onclick = () => { const o = $('help').classList.toggle('open'); bHelp.setAttribute('aria-pressed', o); };
+  $('bColor').onclick = () => { pal = (pal + 1) % palettes.length; buildDeco(); build(current); };
+  $('bHide').onclick = () => document.body.classList.add('clean');
+  $('bVoix').onclick = () => { voixOn = !voixOn; $('bVoix').setAttribute('aria-pressed', voixOn); if (!voixOn && window.speechSynthesis) speechSynthesis.cancel(); };
+  const send = () => { const v = txt.value; txt.value = ''; handleInput(v); };
+  $('bSend').onclick = send;
+  txt.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, listening = false;
+  $('bMic').onclick = () => {
+    if (!SR) { setBulle('La reconnaissance vocale n’est pas disponible sur ce navigateur (essaie Chrome). Utilise le champ texte.'); return; }
+    if (listening && rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = false; rec.maxAlternatives = 1;
+    rec.onstart = () => { listening = true; $('bMic').setAttribute('aria-pressed', true); setBulle('🎤 Je t’écoute…'); };
+    rec.onend = () => { listening = false; $('bMic').setAttribute('aria-pressed', false); };
+    rec.onerror = e => { setBulle('Micro indisponible (' + e.error + '). Autorise le micro ou écris ton message.'); };
+    rec.onresult = e => { const t = e.results[0][0].transcript; setBulle('Toi : ' + t); handleInput(t); };
+    rec.start();
   };
-  document.getElementById('bHide').onclick = () => document.body.classList.add('clean');
-  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h') document.body.classList.toggle('clean'); });
+  document.querySelectorAll('[data-obj]').forEach(b => {
+    if (b.id === 'bText' || b.id === 'bLogo') return;
+    b.onclick = () => build(b.dataset.obj);
+  });
+  $('bText').onclick = () => {
+    const t = (prompt('Ton texte (12 caractères max) :', customText) || '').trim().slice(0, 12);
+    if (!t) return;
+    customText = t; if (!order.includes('text')) order.push('text'); build('text');
+  };
+  $('bLogo').onclick = () => $('file').click();
+  $('file').onchange = e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const url = URL.createObjectURL(f), img = new Image();
+    img.onload = () => { logoImg = img; if (!order.includes('logo')) order.push('logo'); build('logo'); };
+    img.onerror = () => { msg.textContent = 'Image illisible, essaie un PNG ou un JPG.'; };
+    img.src = url; e.target.value = '';
+  };
+  addEventListener('keydown', e => {
+    if (e.target && e.target.tagName === 'INPUT') return;
+    const k = e.key.toLowerCase();
+    if (k === 'h') document.body.classList.toggle('clean');
+    if (k === 'n') nextObj();
+  });
 
+  buildDeco(); build('robot');
+  requestAnimationFrame(frame);
   startHands();
 })();
 </script>
